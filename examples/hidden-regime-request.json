@@ -1,0 +1,17 @@
+{
+  "emissions": [
+    {
+      "momentum": 0.2,
+      "volatility": 0.1,
+      "creditSpread": 0.05,
+      "liquidityStress": 0.01
+    },
+    {
+      "momentum": 0.8,
+      "volatility": 0.1,
+      "creditSpread": 0.05,
+      "liquidityStress": 0.03
+    }
+  ],
+  "states": ["risk_on", "risk_off", "transition"]
+}
