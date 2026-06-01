@@ -1,8 +1,11 @@
 import http from 'node:http';
 import { URL } from 'node:url';
 import { buildApp } from '../lib/app.js';
+import { loadLocalEnv } from '../lib/env.js';
 
-const port = Number(process.env.PORT || 3000);
+loadLocalEnv();
+
+const port = Number(process.env.PORT || 3001);
 const app = buildApp();
 
 const server = http.createServer(async (req, res) => {

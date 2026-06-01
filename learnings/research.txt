@@ -1,0 +1,287 @@
+# Research Notes
+
+Last reviewed: 2026-05-23
+
+Purpose:
+These notes turn the source links into living implementation guidance for this repo. Keep each source mapped to:
+- what the article claims
+- what the repo already covers
+- what should be added next
+- what assumptions or failure modes must stay visible
+
+Current repo posture:
+- Observable Markov-chain regime analysis is implemented.
+- Hidden-regime analysis is contract-first scaffolding, not a trained HMM.
+- Time-series, GARCH, and neural-network modeling are not implemented.
+- The safest product direction is to improve math correctness, diagnostics, examples, and explicit model-status metadata before adding heavier modeling systems.
+
+---
+
+## Source 1: Markov Chains for Trading
+
+Link:
+https://x.com/rohonchain/status/2054217651015340148
+
+Title:
+How To Use Markov Chains To Win Every Single Trade (Quant Framework)
+
+Published:
+2026-05-12
+
+Core thesis:
+Market behavior can be represented as a sequence of regimes. A first-order Markov chain estimates the probability of moving from the current regime to the next regime using a transition matrix learned from historical state changes.
+
+Main ideas:
+- Define mutually exclusive and collectively exhaustive states such as bull, bear, and sideways.
+- Estimate transition probabilities with transition counts:
+  P(i,j) = Count(i to j) / Count(i to any state)
+- Each transition-matrix row must sum to 1.
+- Multi-step forecasts come from matrix powers:
+  P_n = P raised to the nth power.
+- A stationary distribution estimates long-run regime occupancy.
+- A regime model is not a trading strategy by itself; it becomes useful only after connecting probabilities to position sizing, hedging, or strategy allocation.
+- Walk-forward evaluation is critical. The transition matrix must be estimated only from data available at that point in time.
+- Key assumptions include first-order dependence, time-homogeneous transitions, stable state definitions, and enough data to estimate transitions.
+- Hidden Markov Models are the next step when true regimes are latent and only noisy observations are visible.
+
+Implementation implications for this repo:
+- Keep the observable service as the first real model surface.
+- Add validation that transition matrices are row-stochastic.
+- Add smoothing or fallback behavior for states with no outgoing observations.
+- Add warnings when transition counts are sparse.
+- Add configurable state definitions beyond fixed return thresholds:
+  - return regimes
+  - volatility regimes
+  - trend regimes
+  - liquidity regimes
+- Add walk-forward backtest support so callers can evaluate whether regime probabilities have usable signal.
+- Add optional signal generation:
+  - bull probability minus bear probability
+  - confidence thresholds
+  - flat/long/short position output
+- Keep all investment-output language conservative. The source uses strong trading claims; the API should report probabilities, diagnostics, and assumptions.
+
+Repo mapping:
+- Implemented:
+  - fixed bull/bear/sideways state classification
+  - transition counts
+  - transition matrix
+  - one-step forecast
+  - multi-step forecast
+  - stationary distribution approximation
+- Partially implemented:
+  - assumptions metadata
+  - hidden-regime future contract
+- Missing:
+  - row-stochastic safeguards for unobserved states
+  - smoothing
+  - walk-forward estimation
+  - backtest metrics
+  - sparse-data warnings
+  - multiple regime-definition modes
+
+Near-term tasks:
+- Fix zero-row transition matrix behavior.
+- Add tests that every transition row and stationary distribution sums to 1.
+- Add a `warnings` array to observable responses.
+- Add an observable walk-forward endpoint or config mode.
+
+Open questions:
+- Should sparse transition rows fall back to self-loops or uniform distributions?
+- Should smoothing default to off for transparency, or on for safer matrix behavior?
+- Should state thresholds remain caller-provided, or should the service support quantile-based thresholds?
+
+---
+
+## Source 2: Time-Series Modeling
+
+Link:
+https://x.com/rohonchain/status/2056753978042712565
+
+Title:
+How To Build A Time Series Model To Win Every Single Trade (Quant Framework)
+
+Published:
+2026-05-19
+
+Core thesis:
+Time-series models do not predict the future directly. They estimate conditional expectations from observed history, and they are useful only while the underlying data-generating process is stable enough.
+
+Main ideas:
+- A time series is the visible output of an underlying process.
+- Raw price series can be misleading because they are often non-stationary.
+- Model returns, log returns, volatility, or normalized features instead of raw price levels.
+- Unit roots and spurious regression are major failure modes.
+- The Augmented Dickey-Fuller test is a common stationarity check.
+- Filtering, smoothing, and forecasting are different tasks:
+  - filtering estimates the current state using past and present data
+  - smoothing estimates past state using past and future data
+  - forecasting estimates future expectation from available history
+- ARIMA can model directional structure in stationary series.
+- GARCH can model volatility clustering and support volatility-scaled position sizing.
+- Walk-forward validation is non-negotiable.
+- Alternative data and regime detection are needed because price-only models cannot see many underlying process changes.
+
+Implementation implications for this repo:
+- Add a time-series diagnostics surface before adding a forecasting surface.
+- Teach the API to distinguish raw prices from transformed returns.
+- Report stationarity-oriented warnings.
+- Add derived features that align with the article:
+  - percent returns
+  - log returns
+  - rolling volatility
+  - volatility ratios
+  - rolling volume z-scores where volume exists
+  - autocorrelation summaries
+- Treat ARIMA/GARCH as future worker-backed models unless the repo intentionally adds a Python or stats runtime.
+- Add docs explaining why raw price prediction is out of scope.
+- Connect time-series diagnostics to the hidden-regime feature contract.
+
+Repo mapping:
+- Implemented:
+  - percentage return calculation inside observable Markov classification
+- Partially implemented:
+  - feature-style hidden-regime v2 inputs
+- Missing:
+  - explicit returns/log-returns output
+  - stationarity diagnostics
+  - ADF test or placeholder metadata
+  - volatility clustering diagnostics
+  - ARIMA/GARCH contract
+  - walk-forward model validation
+  - model drift or distribution-shift monitoring
+
+Near-term tasks:
+- Add `POST /api/v1/time-series/diagnose`.
+- Add example request with prices and optional volume.
+- Return derived returns, rolling volatility, autocorrelation, and warnings.
+- Document that ADF/ARIMA/GARCH require additional numerical dependencies if implemented fully.
+
+Open questions:
+- Should diagnostics be pure JavaScript and dependency-light, or should this repo add a Python-backed research worker later?
+- Should the API expose full derived series, or only summary diagnostics by default?
+- What max input size should be supported synchronously?
+
+---
+
+## Source 3: Neural Networks for Trading Signals
+
+Link:
+https://x.com/rohonchain/status/2052043443766194272
+
+Title:
+How to Use Neural Networks to Win Every Trade Before It Even Starts
+
+Published:
+2026-05-06
+
+Core thesis:
+Neural networks learn conditional expectations from feature-target pairs. In markets, they fail when trained on unstable price distributions or poorly validated data. Feature engineering, stationarity, walk-forward validation, and monitoring matter more than model glamour.
+
+Main ideas:
+- A neural network is a parameterized function trained to minimize loss.
+- Under squared-error loss, the learned target is the conditional expectation E[Y|X].
+- Financial price series are non-stationary; direct price prediction is usually the wrong target.
+- Better inputs include:
+  - multi-horizon log returns
+  - volatility ratios
+  - volatility-normalized momentum
+  - volume z-scores
+  - spread-based signals
+  - VWAP deviation
+  - distance from rolling highs/lows
+  - implied versus realized volatility
+- Better targets include:
+  - next-period direction
+  - z-scored forward return
+  - risk-adjusted forward return
+- Sequential models such as LSTMs can use ordered market context, but only if training and validation are disciplined.
+- Data preparation must avoid leakage:
+  - scalers fit only on training data
+  - validation/test periods must be chronologically separated
+  - walk-forward evaluation is preferred
+- Live deployment needs monitoring and retraining triggers because distributions shift.
+
+Implementation implications for this repo:
+- Do not bolt a neural network directly into the current Node HTTP service.
+- Capture neural-network details as future architecture and feature-engineering guidance.
+- Let current APIs produce the features a future training worker would consume.
+- Add docs for:
+  - feature stationarity
+  - target construction
+  - walk-forward validation
+  - leakage prevention
+  - retraining and drift monitoring
+- Consider a future `training-worker` boundary for Python/PyTorch rather than expanding the synchronous Node service.
+
+Repo mapping:
+- Implemented:
+  - none directly
+- Partially implemented:
+  - hidden-regime v2 accepts named numeric features
+  - recommended observables include momentum, volatility, credit, liquidity, and volume/funding style inputs
+- Missing:
+  - feature engineering pipeline
+  - target construction
+  - train/validation/test split guidance
+  - walk-forward validation framework
+  - model registry
+  - drift monitoring
+  - retraining jobs
+
+Near-term tasks:
+- Add `docs/NEURAL_NETWORKS.md` as future architecture notes.
+- Add feature-rich hidden-regime examples using neural-network-safe inputs.
+- Add response metadata that reminds callers feature normalization is external today.
+
+Open questions:
+- Should ML belong in this repo or a separate research worker repo?
+- Which target should be supported first: direction, z-scored return, or volatility-adjusted return?
+- What minimum monitoring metadata should be stored before any live model can be trusted?
+
+---
+
+## Cross-Source Themes
+
+Shared principles:
+- Forecasts are expectations, not certainties.
+- Raw prices are rarely appropriate modeling targets.
+- Regime changes are the main enemy of static models.
+- Walk-forward validation is required for credible trading research.
+- Feature engineering and data quality matter more than model branding.
+- Every response should make assumptions and limitations visible.
+- The repo should prefer honest scaffolding over fake intelligence.
+
+Most important implementation path:
+1. Fix existing Markov matrix correctness.
+2. Add richer observable Markov diagnostics and warnings.
+3. Add time-series diagnostics for stationarity and volatility behavior.
+4. Add walk-forward backtesting for observable Markov signals.
+5. Expand hidden-regime v2 to better represent HMM-ready emissions.
+6. Document neural-network architecture as future worker-backed research infrastructure.
+
+Do not implement yet:
+- Real HMM fitting until there is enough feature and model-evaluation infrastructure.
+- ARIMA/GARCH forecasts without numerical dependencies and validation tests.
+- Neural-network training inside the synchronous Node API.
+- Trading claims that imply guaranteed profitability.
+
+Suggested next repo artifacts:
+- `docs/RESEARCH_MAP.md`
+- `docs/TIME_SERIES.md`
+- `docs/NEURAL_NETWORKS.md`
+- `examples/time-series-diagnose-request.json`
+- `examples/observable-walk-forward-request.json`
+- `examples/hidden-regime-feature-rich-request.json`
+
+Suggested next API surfaces:
+- `POST /api/v1/time-series/diagnose`
+- `POST /api/v1/observable/backtest`
+- `GET /api/v1/research-map`
+
+Suggested test additions:
+- transition matrix rows sum to 1
+- stationary distribution sums to 1
+- sparse regimes return warnings
+- hidden-regime state count is validated or fully dynamic
+- time-series diagnostics warn when callers submit raw prices for forecasting

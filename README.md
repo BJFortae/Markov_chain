@@ -7,9 +7,14 @@ A small backend service inspired by the reference writeups on:
 
 This repo now ships:
 
+- a lightweight browser dashboard for reading the MySQL regime report
 - a working **observable Markov-chain API**
+- a **local MySQL market-data preparation API** for shaping `spx_daily` rows into analysis payloads
+- a one-call **MySQL regime report API** that runs prepared data through the analysis stack
+- a lightweight **time-series diagnostics API** for returns, volatility, and autocorrelation summaries
+- lightweight **ADF, ARIMA, and GARCH services** for stationarity, directional expectation, and volatility context
 - a legacy-compatible **v1 hidden-regime stub**
-- a richer **v2 hidden-regime contract-first API** with explicit schema, assumptions, and stub metadata
+- a richer **v2 hidden-regime API** with proxy mode plus real diagonal-Gaussian HMM mode
 
 ---
 
@@ -18,8 +23,12 @@ This repo now ships:
 These are intentionally front-and-center.
 
 - The observable API is a real first-order Markov-chain analysis over caller-supplied prices.
-- The hidden-regime APIs are **not** trained HMMs yet.
+- The time-series API provides diagnostics only; it does not run ADF, ARIMA, or GARCH fits yet.
+- Hidden-regime v2 can train a real diagonal-Gaussian HMM when `modelConfig.inferenceMode` is `hmm`.
+- Hidden-regime proxy mode remains available for short samples and integration testing.
+- Neural-network research is documented as future worker-backed infrastructure, not implemented in-process.
 - No external market data provider, feature store, database, or model registry is wired in today.
+- MySQL is optional and used only by the local market-data preparation endpoint.
 - Hidden-regime probabilities are deterministic proxy outputs designed to unblock integration, not investment-grade inference.
 - The service is stateless by product choice because persistence/job requirements were not provided.
 
@@ -50,6 +59,36 @@ These are the main judgment calls made to keep the project honest and usable.
 - builds a transition matrix from price history
 - returns one-step and multi-step regime forecasts
 - estimates a stationary distribution
+- keeps sparse transition matrices row-stochastic with explicit warnings
+
+### MySQL market-data preparation API (`POST /api/v1/market-data/mysql/prepare`)
+
+- reads local `spx_daily` OHLCV rows
+- filters out rows where `close` is `NULL` by default
+- returns `prices` and `volume` arrays
+- returns ready-to-use payloads for observable, time-series, and hidden-regime APIs
+
+### MySQL regime report API (`POST /api/v1/reports/mysql/regime`)
+
+- reads local MySQL market data once
+- runs observable Markov analysis
+- runs time-series diagnostics
+- runs hidden-regime v2 proxy analysis
+- returns a combined current regime report
+
+### Time-series diagnostics API (`POST /api/v1/time-series/diagnose`)
+
+- transforms prices into simple returns and log returns
+- summarizes rolling volatility and volatility-ratio features
+- reports autocorrelation by configured lags
+- optionally derives volume z-score features
+- returns warnings about raw price modeling and unimplemented ADF/ARIMA/GARCH estimators
+
+### ADF / ARIMA / GARCH APIs
+
+- `POST /api/v1/adf/test` tests whether a selected series is likely stationary
+- `POST /api/v1/arima/forecast` estimates short-horizon directional return context
+- `POST /api/v1/garch/forecast` estimates short-horizon volatility context
 
 ### Hidden-regime v1 API (`POST /api/v1/hidden-regime/analyze`)
 
@@ -61,7 +100,9 @@ These are the main judgment calls made to keep the project honest and usable.
 
 - accepts timestamped observation sequences with named features
 - validates a more realistic future HMM input shape
-- returns deterministic proxy regime probabilities and forecast distribution
+- can fit a diagonal-Gaussian HMM with Baum-Welch and Viterbi decoding
+- calibrates learned raw states onto semantic labels such as `risk_on`, `risk_off`, and `transition`
+- can return deterministic proxy regime probabilities and forecast distribution when requested
 - exposes feature coverage, transition-matrix proxy, assumptions, and product decisions
 - pairs with `GET /api/v2/hidden-regime/schema`
 
@@ -69,8 +110,10 @@ These are the main judgment calls made to keep the project honest and usable.
 
 ## What the service does **not** do yet
 
-- train a Hidden Markov Model
-- run Baum-Welch or Viterbi
+- run neural latent-state models
+- persist trained HMM parameters in a model registry
+- run ADF, ARIMA, or GARCH estimators
+- train or serve neural networks
 - fetch market data from external providers
 - persist models, jobs, or users in a database
 - run asynchronous training/backfill jobs
@@ -111,6 +154,17 @@ npm test
 
 ## Use
 
+### Dashboard
+
+```bash
+cp .env.example .env.local
+npm start
+```
+
+Open:
+
+- `http://localhost:3001`
+
 ### Health check
 
 ```bash
@@ -123,6 +177,42 @@ curl http://localhost:3000/health
 curl -X POST http://localhost:3000/api/v1/observable/analyze \
   -H 'content-type: application/json' \
   --data @examples/observable-request.json
+```
+
+### MySQL market-data preparation
+
+```bash
+MYSQL_DATABASE=trading_research MYSQL_USER=root MYSQL_PASSWORD='' npm start
+
+curl -X POST http://localhost:3000/api/v1/market-data/mysql/prepare \
+  -H 'content-type: application/json' \
+  --data @examples/mysql-market-data-prepare-request.json
+```
+
+### MySQL regime report
+
+```bash
+MYSQL_DATABASE=trading_research MYSQL_USER=root MYSQL_PASSWORD='' npm start
+
+curl -X POST http://localhost:3000/api/v1/reports/mysql/regime \
+  -H 'content-type: application/json' \
+  --data @examples/mysql-regime-report-request.json
+```
+
+### Time-series diagnostics
+
+```bash
+curl -X POST http://localhost:3000/api/v1/time-series/diagnose \
+  -H 'content-type: application/json' \
+  --data @examples/time-series-diagnose-request.json
+```
+
+### ARIMA/GARCH forecast contract
+
+```bash
+curl -X POST http://localhost:3000/api/v1/time-series/forecast \
+  -H 'content-type: application/json' \
+  --data @examples/time-series-forecast-request.json
 ```
 
 ### Hidden-regime v1 analysis
@@ -160,7 +250,10 @@ curl http://localhost:3000/api/v1/assumptions
 - `src/server.js` — entrypoint
 - `lib/app.js` — routes
 - `lib/services/observableMarkovService.js` — working observable model
+- `lib/services/mysqlMarketDataService.js` — optional local MySQL OHLCV reader and payload shaper
+- `lib/services/timeSeriesDiagnosticsService.js` — returns/log-return, volatility, and autocorrelation diagnostics
 - `lib/services/hiddenRegimeService.js` — v1 compatibility + v2 contract-first hidden-regime service
+- `docs/NEURAL_NETWORKS.md` — future worker-backed ML architecture notes
 - `lib/math.js` — matrix utilities
 - `tests/app.test.js` — tests
 - `examples/*.json` — sample requests

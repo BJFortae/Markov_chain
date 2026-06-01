@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SPX Regime Dashboard</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Local MySQL Report</p>
+          <h1>SPX Regime Dashboard</h1>
+        </div>
+        <div class="status" id="status">Ready</div>
+      </header>
+
+      <section class="layout">
+        <aside class="controls" aria-label="Report controls">
+          <form id="report-form">
+            <label>
+              Start Date
+              <input id="start-date" name="startDate" type="date" value="2024-01-01" />
+            </label>
+            <label>
+              End Date
+              <input id="end-date" name="endDate" type="date" />
+            </label>
+            <label>
+              Rows
+              <input id="limit" name="limit" type="number" min="30" max="5000" value="500" />
+            </label>
+            <label>
+              Feature Window
+              <input id="feature-window" name="featureWindow" type="number" min="2" max="252" value="20" />
+            </label>
+            <label>
+              Forecast Steps
+              <input id="forecast-steps" name="forecastSteps" type="number" min="1" max="60" value="5" />
+            </label>
+            <label>
+              Smoothing Alpha
+              <input id="smoothing-alpha" name="smoothingAlpha" type="number" min="0" max="10" step="0.05" value="0.25" />
+            </label>
+            <button type="submit">
+              <span aria-hidden="true">↻</span>
+              Run Report
+            </button>
+          </form>
+        </aside>
+
+        <section class="dashboard" aria-live="polite">
+          <section class="summary-band">
+            <div class="metric">
+              <span>Current State</span>
+              <strong id="current-state">-</strong>
+            </div>
+            <div class="metric">
+              <span>Rows</span>
+              <strong id="row-count">-</strong>
+            </div>
+            <div class="metric">
+              <span>Date Range</span>
+              <strong id="date-range">-</strong>
+            </div>
+            <div class="metric">
+              <span>Hidden Regime</span>
+              <strong id="hidden-state">-</strong>
+            </div>
+          </section>
+
+          <section class="grid two">
+            <article class="panel">
+              <div class="panel-heading">
+                <h2>Observable Forecast</h2>
+                <span id="forecast-steps-label">-</span>
+              </div>
+              <div id="observable-bars" class="bars"></div>
+            </article>
+
+            <article class="panel">
+              <div class="panel-heading">
+                <h2>Hidden Regime</h2>
+                <span>state probabilities</span>
+              </div>
+              <div id="hidden-bars" class="bars"></div>
+            </article>
+          </section>
+
+          <section class="grid three">
+            <article class="panel compact">
+              <h2>Return</h2>
+              <p class="value" id="return-mean">-</p>
+              <p class="subvalue">mean log return</p>
+            </article>
+            <article class="panel compact">
+              <h2>Volatility</h2>
+              <p class="value" id="vol-latest">-</p>
+              <p class="subvalue">latest rolling vol</p>
+            </article>
+            <article class="panel compact">
+              <h2>Autocorrelation</h2>
+              <p class="value" id="autocorr-lag">-</p>
+              <p class="subvalue">lag 1</p>
+            </article>
+          </section>
+
+          <section class="grid three">
+            <article class="panel compact">
+              <h2>ADF</h2>
+              <p class="value" id="adf-stat">-</p>
+              <p class="subvalue" id="adf-read">stationarity</p>
+            </article>
+            <article class="panel compact">
+              <h2>ARIMA</h2>
+              <p class="value" id="arima-return">-</p>
+              <p class="subvalue" id="arima-direction">expected return</p>
+            </article>
+            <article class="panel compact">
+              <h2>GARCH</h2>
+              <p class="value" id="garch-vol">-</p>
+              <p class="subvalue" id="garch-direction">vol forecast</p>
+            </article>
+          </section>
+
+          <section class="panel">
+            <div class="panel-heading">
+              <h2>Warnings</h2>
+              <span id="warning-count">0</span>
+            </div>
+            <ul id="warnings" class="warnings"></ul>
+          </section>
+
+          <details class="raw">
+            <summary>Raw report JSON</summary>
+            <pre id="raw-json">{}</pre>
+          </details>
+        </section>
+      </section>
+    </main>
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>

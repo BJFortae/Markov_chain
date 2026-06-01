@@ -1,0 +1,54 @@
+{
+  "marketData": {
+    "table": "spx_daily",
+    "startDate": "2024-01-01",
+    "endDate": "2026-05-23",
+    "limit": 500,
+    "featureWindow": 20,
+    "columns": {
+      "date": "date",
+      "open": "open",
+      "high": "high",
+      "low": "low",
+      "close": "close",
+      "volume": "volume",
+      "dailyReturn": "daily_return"
+    }
+  },
+  "observableConfig": {
+    "lookbackPeriod": 20,
+    "bullThreshold": 0.02,
+    "bearThreshold": -0.02,
+    "forecastSteps": 5,
+    "smoothingAlpha": 0.25
+  },
+  "timeSeriesConfig": {
+    "rollingWindow": 20,
+    "autocorrelationLags": [1, 5, 20],
+    "includeSeries": false
+  },
+  "hiddenRegimeStates": ["risk_on", "risk_off", "transition"],
+  "hiddenRegimeConfig": {
+    "inferenceMode": "hmm",
+    "forecastHorizon": 5,
+    "smoothingWindow": 5,
+    "decodeMethod": "viterbi",
+    "emissionModel": "gaussian-diagonal",
+    "maxIterations": 40,
+    "tolerance": 0.0001
+  },
+  "adfConfig": {
+    "series": "logReturn",
+    "lags": 1
+  },
+  "arimaConfig": {
+    "target": "logReturn",
+    "p": 1,
+    "d": 0,
+    "q": 1,
+    "forecastHorizon": 5
+  },
+  "garchConfig": {
+    "forecastHorizon": 5
+  }
+}
